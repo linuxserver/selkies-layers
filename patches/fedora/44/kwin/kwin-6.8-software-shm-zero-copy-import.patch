@@ -79,11 +79,11 @@ Applies to kwin 6.8.x after kwin-6.8-software-shm-presentation.patch.
          image = importDmaBufAsImage(*buffer->dmabufAttributes(), coefficients, range);
          // On Nvidia, sampling from udmabuf just results in black,
          // and on i915 there are glitches on some systems
--    } else if (buffer->udmabufAttributes() && (!m_drmDevice || !s_disableUdmabuf.value_or(m_drmDevice->isNvidia() || m_drmDevice->isI915()))) {
+-    } else if (buffer->udmabufAttributes() && !s_disableUdmabuf.value_or(m_drmDevice && (m_drmDevice->isNvidia() || m_drmDevice->isI915()))) {
 +    } else if (buffer->udmabufAttributes()
 +               // a memfd handed out as a dmabuf has no device, and only a software renderer maps it
 +               && (buffer->udmabufAttributes()->device != 0 || m_isSoftwareRenderer)
-+               && (!m_drmDevice || !s_disableUdmabuf.value_or(m_drmDevice->isNvidia() || m_drmDevice->isI915()))) {
++               && !s_disableUdmabuf.value_or(m_drmDevice && (m_drmDevice->isNvidia() || m_drmDevice->isI915()))) {
          image = importDmaBufAsImage(*buffer->udmabufAttributes(), coefficients, range);
      }
      m_importCache[key] = image;
