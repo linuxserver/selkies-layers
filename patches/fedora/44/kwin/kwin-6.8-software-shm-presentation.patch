@@ -129,7 +129,7 @@ Applies to kwin 6.8.x (verified against v6.8.0).
          const auto suitableFormats = filterAndSortFormats(formatTable, m_requiredAlphaBits, m_output->colorPowerTradeoff());
          for (const auto &candidate : suitableFormats) {
              auto it = formatTable.constFind(candidate.drmFormat);
-@@ -151,7 +163,7 @@ bool WaylandEglLayer::importScanoutBuffer(GraphicsBuffer *buffer, const std::sha
+@@ -151,7 +163,7 @@ bool WaylandEglLayer::importScanoutBuffer(GraphicsBuffer *buffer, FileDescriptor
  
  FormatModifierMap WaylandEglLayer::supportedDrmFormats() const
  {
@@ -158,7 +158,7 @@ Applies to kwin 6.8.x (verified against v6.8.0).
      , m_deviceId(deviceId)
  {
      createVulkanDevice();
-@@ -368,7 +368,7 @@ std::unique_ptr<RenderDevice> RenderDevice::open(const QString &path, int authen
+@@ -374,7 +374,7 @@ std::unique_ptr<RenderDevice> RenderDevice::open(const QString &path, int authen
      return std::make_unique<RenderDevice>(std::move(drmDevice), std::move(eglDisplay));
  }
  
@@ -167,7 +167,7 @@ Applies to kwin 6.8.x (verified against v6.8.0).
  {
      EGLint numDevices = 0;
      if (eglQueryDevicesEXT(0, nullptr, &numDevices) != EGL_TRUE) {
-@@ -386,13 +386,32 @@ std::unique_ptr<RenderDevice> RenderDevice::createSoftwareDevice(dev_t deviceId)
+@@ -392,13 +392,32 @@ std::unique_ptr<RenderDevice> RenderDevice::createSoftwareDevice(dev_t deviceId)
      if (it == devices.end()) {
          return nullptr;
      }
@@ -228,8 +228,8 @@ Applies to kwin 6.8.x (verified against v6.8.0).
 +     */
 +    static std::unique_ptr<RenderDevice> createMemfdSoftwareDevice();
  
- private:
-     void handleVulkanDeviceLoss();
+ Q_SIGNALS:
+     /**
 --- a/src/core/udmabufallocator.cpp
 +++ b/src/core/udmabufallocator.cpp
 @@ -29,7 +29,7 @@ class UdmabufGraphicsBuffer : public GraphicsBuffer
@@ -395,7 +395,7 @@ Applies to kwin 6.8.x (verified against v6.8.0).
  }
 --- a/src/opengl/eglbackend.cpp
 +++ b/src/opengl/eglbackend.cpp
-@@ -103,6 +103,11 @@ static const auto s_dmabufV6Env = environmentVariableBoolValue("KWIN_ALLOW_DMABU
+@@ -59,6 +59,11 @@ static const auto s_dmabufV6Env = environmentVariableBoolValue("KWIN_ALLOW_DMABU
  
  void EglBackend::updateDmabufTranches()
  {
@@ -409,7 +409,7 @@ Applies to kwin 6.8.x (verified against v6.8.0).
          auto allFormats = device->eglDisplay()->allSupportedDrmFormats();
 --- a/src/plugins/screencast/screencaststream.cpp
 +++ b/src/plugins/screencast/screencaststream.cpp
-@@ -897,6 +897,10 @@ void ScreenCastStream::setCursorMode(ScreencastV1Interface::CursorMode mode)
+@@ -898,6 +898,10 @@ void ScreenCastStream::setCursorMode(ScreencastV1Interface::CursorMode mode)
  
  std::optional<ScreenCastDmaBufTextureParams> ScreenCastStream::testCreateDmaBuf(RenderDevice *device, const QSize &size, quint32 format, const ModifierList &modifiers)
  {
