@@ -2,7 +2,7 @@
 """Generate the build/manifest matrix for selkies-layers.
 
 Inputs:
-  bases.yml                    distro -> version (tagging + patch lookup)
+  bases.yml                    distro -> version or [versions] (tagging + patch lookup)
   Dockerfile.<distro>.<layer>  one file per layer per distro
 
 Outputs (JSON):
@@ -12,7 +12,8 @@ Outputs (JSON):
 Usage:
   scripts/matrix.py                       # pretty JSON to stdout
   scripts/matrix.py --github              # write builds=/manifests= to $GITHUB_OUTPUT
-  scripts/matrix.py --distro alpine,arch --layer labwc --arch amd64
+  scripts/matrix.py --distro alpine,arch --layer kwin --arch amd64
+  scripts/matrix.py --distro alpine325 --layer kwin       # one version of a multi-version distro
 """
 import argparse
 import glob
@@ -41,14 +42,23 @@ DOCKERFILE_RE = re.compile(r"^Dockerfile\.([a-z0-9]+)\.([a-z0-9-]+)$")
 
 
 def load_bases(path):
-    """Parse bases.yml. Uses PyYAML when present, otherwise a flat key: "value" parser."""
+    """Parse bases.yml into distro -> [versions].
+
+    A distro maps to one version or to a list of versions built side by side,
+    e.g. ``alpine: ["3.24", "3.25"]`` while consumers move from one release to
+    the next. Uses PyYAML when present, otherwise a flat parser for
+    ``key: "value"`` and ``key: ["a", "b"]`` lines.
+    """
     with open(path) as fh:
         text = fh.read()
     try:
         import yaml  # type: ignore
 
         data = yaml.safe_load(text) or {}
-        return {str(k): str(v) for k, v in data.items()}
+        return {
+            str(k): [str(x) for x in v] if isinstance(v, list) else [str(v)]
+            for k, v in data.items()
+        }
     except ImportError:
         pass
     data = {}
@@ -56,10 +66,15 @@ def load_bases(path):
         line = line.split("#", 1)[0].strip()
         if not line:
             continue
-        m = re.match(r'^([A-Za-z0-9_-]+)\s*:\s*"?([^"]*?)"?\s*$', line)
+        m = re.match(r'^([A-Za-z0-9_-]+)\s*:\s*(.*?)\s*$', line)
         if not m:
             sys.exit(f"bases.yml: cannot parse line: {line!r}")
-        data[m.group(1)] = m.group(2)
+        key, value = m.groups()
+        if value.startswith("[") and value.endswith("]"):
+            items = [v.strip().strip('"\'') for v in value[1:-1].split(",")]
+            data[key] = [v for v in items if v]
+        else:
+            data[key] = [value.strip('"\'')]
     return data
 
 
@@ -75,7 +90,11 @@ def split_filter(value):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--distro", default="", help="comma separated distro filter")
+    ap.add_argument(
+        "--distro",
+        default="",
+        help="comma separated distro filter: a distro (alpine) or a tag base (alpine325)",
+    )
     ap.add_argument("--layer", default="", help="comma separated layer filter")
     ap.add_argument("--arch", default="", help="comma separated arch filter (amd64,arm64)")
     ap.add_argument("--github", action="store_true", help="write outputs to $GITHUB_OUTPUT")
@@ -107,54 +126,54 @@ def main():
             errors.append(f"{name}: distro {distro!r} is not defined in bases.yml")
             continue
         seen_distros.add(distro)
-        if distro_filter and distro not in distro_filter:
-            continue
         if layer_filter and layer not in layer_filter:
             continue
 
-        version = bases[distro]
-        base = tag_base(distro, version)
-        patch_dir = os.path.join("patches", distro, version, layer)
-        with open(os.path.join(REPO_ROOT, name)) as fh:
-            uses_patches = "COPY patches/" in fh.read()
-        if uses_patches and not os.path.isdir(os.path.join(REPO_ROOT, patch_dir)):
-            errors.append(f"{name}: copies patches but {patch_dir}/ does not exist")
-            continue
-
-        arch_tags = {}
-        for arch, info in ARCHES.items():
-            if arch_filter and arch not in arch_filter:
+        for version in bases[distro]:
+            base = tag_base(distro, version)
+            if distro_filter and distro not in distro_filter and base not in distro_filter:
                 continue
-            tag = f"{info['tag_prefix']}{base}-{layer}"
-            arch_tags[arch] = tag
-            builds.append(
-                {
-                    "name": f"{base}-{layer}-{arch}",
-                    "distro": distro,
-                    "version": version,
-                    "layer": layer,
-                    "arch": arch,
-                    "platform": info["platform"],
-                    "runner": info["runner"],
-                    "dockerfile": name,
-                    "patch_dir": patch_dir if uses_patches else "",
-                    "tag": tag,
-                    "image": f"{IMAGE}:{tag}",
-                }
-            )
-        if arch_tags:
-            manifests.append(
-                {
-                    "name": f"{base}-{layer}",
-                    "distro": distro,
-                    "version": version,
-                    "layer": layer,
-                    "tag": f"{base}-{layer}",
-                    "image": f"{IMAGE}:{base}-{layer}",
-                    "sources": " ".join(f"{IMAGE}:{t}" for t in arch_tags.values()),
-                    "arches": " ".join(sorted(arch_tags)),
-                }
-            )
+            patch_dir = os.path.join("patches", distro, version, layer)
+            with open(os.path.join(REPO_ROOT, name)) as fh:
+                uses_patches = "COPY patches/" in fh.read()
+            if uses_patches and not os.path.isdir(os.path.join(REPO_ROOT, patch_dir)):
+                errors.append(f"{name}: copies patches but {patch_dir}/ does not exist")
+                continue
+
+            arch_tags = {}
+            for arch, info in ARCHES.items():
+                if arch_filter and arch not in arch_filter:
+                    continue
+                tag = f"{info['tag_prefix']}{base}-{layer}"
+                arch_tags[arch] = tag
+                builds.append(
+                    {
+                        "name": f"{base}-{layer}-{arch}",
+                        "distro": distro,
+                        "version": version,
+                        "layer": layer,
+                        "arch": arch,
+                        "platform": info["platform"],
+                        "runner": info["runner"],
+                        "dockerfile": name,
+                        "patch_dir": patch_dir if uses_patches else "",
+                        "tag": tag,
+                        "image": f"{IMAGE}:{tag}",
+                    }
+                )
+            if arch_tags:
+                manifests.append(
+                    {
+                        "name": f"{base}-{layer}",
+                        "distro": distro,
+                        "version": version,
+                        "layer": layer,
+                        "tag": f"{base}-{layer}",
+                        "image": f"{IMAGE}:{base}-{layer}",
+                        "sources": " ".join(f"{IMAGE}:{t}" for t in arch_tags.values()),
+                        "arches": " ".join(sorted(arch_tags)),
+                    }
+                )
 
     for distro in sorted(set(bases) - seen_distros):
         print(f"warning: bases.yml defines {distro!r} but no Dockerfile.{distro}.* exists", file=sys.stderr)

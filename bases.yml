@@ -1,6 +1,5 @@
-alpine: "3.24"
+alpine: ["3.24", "3.25"]
 arch: "arch"
-debian: "trixie"
 ubuntu: "resolute"
 fedora: "44"
 kali: "kali"

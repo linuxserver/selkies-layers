@@ -4,8 +4,10 @@
 #   ./build.sh <distro> <layer> [amd64|arm64] [--push] [extra docker buildx args...]
 #
 # Examples:
-#   ./build.sh alpine labwc                 # native arch build, loads into local docker
-#   ./build.sh debian kwin arm64            # cross build via qemu
+#   ./build.sh alpine325 kwin               # native arch build, loads into local docker
+#                                           # (a distro with several versions in bases.yml
+#                                           #  is named by its tag base: alpine324, alpine325)
+#   ./build.sh arch kwin arm64              # cross build via qemu
 #   ./build.sh fedora kwin amd64 --push     # push amd64-fedora44-kwin to the registry
 set -euo pipefail
 
@@ -35,7 +37,13 @@ if [[ "${1:-}" == "--push" ]]; then
 fi
 
 entry="$(python3 scripts/matrix.py --distro "${distro}" --layer "${layer}" --arch "${arch}" \
-  | python3 -c 'import json,sys; b=json.load(sys.stdin)["builds"]; print(json.dumps(b[0]))')"
+  | python3 -c '
+import json, sys
+b = json.load(sys.stdin)["builds"]
+if len(b) > 1:
+    names = ", ".join(e["name"].rsplit("-", 2)[0] for e in b)
+    sys.exit(f"{sys.argv[1]} has several versions in bases.yml, pick one: {names}")
+print(json.dumps(b[0]))' "${distro}")"
 
 field() { python3 -c 'import json,sys; print(json.load(sys.stdin)[sys.argv[1]])' "$1" <<<"${entry}"; }
 
