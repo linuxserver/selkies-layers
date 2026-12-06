@@ -8,7 +8,7 @@
 #                                           # (a distro with several versions in bases.yml
 #                                           #  is named by its tag base: alpine324, alpine325)
 #   ./build.sh arch kwin arm64              # cross build via qemu
-#   ./build.sh fedora kwin amd64 --push     # push amd64-fedora44-kwin to the registry
+#   ./build.sh fedora45 kwin amd64 --push   # push amd64-fedora45-kwin to the registry
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

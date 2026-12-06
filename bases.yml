@@ -1,5 +1,5 @@
 alpine: ["3.24", "3.25"]
 arch: "arch"
 ubuntu: "resolute"
-fedora: "44"
+fedora: ["44", "45"]
 kali: "kali"

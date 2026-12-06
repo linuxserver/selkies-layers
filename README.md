@@ -41,20 +41,22 @@ Current bases:
 | arch | arch | `arch` |
 | ubuntu | resolute | `ubunturesolute` |
 | fedora | 44 | `fedora44` |
+| fedora | 45 | `fedora45` |
 | kali | kali | `kali` |
 
 A distro can list several versions in `bases.yml` (`alpine: ["3.24", "3.25"]`)
 to publish both while consumers move from one release to the next. Each version
 gets its own tag base and its own `patches/<distro>/<version>/` tree; the
 Dockerfile takes the version from `DISTRO_VERSION`. Alpine 3.24 ships kwin 6.6
-and Alpine 3.25 ships kwin 6.8, so their kwin patch sets differ.
+and Alpine 3.25 ships kwin 6.8, so their kwin patch sets differ. Fedora 44 and
+45 ship the same kwin, so their patch trees are identical copies.
 
 ## Building locally
 
 ```
 ./build.sh alpine325 kwin              # native arch, loads into local docker
                                        # (multi-version distros are named by tag base)
-./build.sh fedora kwin arm64           # cross build via qemu
+./build.sh fedora45 kwin arm64         # cross build via qemu
 ./build.sh arch kwin amd64 --push      # push the arch tag
 python3 scripts/matrix.py              # print the full matrix as JSON
 ```
