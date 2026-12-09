@@ -47,7 +47,7 @@ Applies to kwin 6.8.x after kwin-6.8-software-shm-presentation.patch.
      EGLNativeFence releaseFence{m_backend->eglDisplayObject()};
  
      // The damage is where the picture changed, and the picture is composed the way the user
-@@ -238,8 +249,7 @@ bool WaylandEglCursorLayer::endFrame(const Region &renderedDeviceRegion, const R
+@@ -254,8 +265,7 @@ bool WaylandEglCursorLayer::endFrame(const Region &renderedDeviceRegion, const R
          m_query->end();
          frame->addRenderTimeQuery(std::move(m_query));
      }

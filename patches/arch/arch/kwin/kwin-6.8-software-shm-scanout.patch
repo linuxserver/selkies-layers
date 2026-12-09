@@ -31,7 +31,7 @@ Applies to kwin 6.8.x after kwin-6.8-software-shm-presentation.patch.
                                                    attributes->size.width(),
 --- a/src/backends/wayland/wayland_egl_backend.cpp
 +++ b/src/backends/wayland/wayland_egl_backend.cpp
-@@ -158,6 +158,7 @@ bool WaylandEglLayer::endFrame(const Region &renderedDeviceRegion, const Region
+@@ -147,6 +147,7 @@ bool WaylandEglLayer::endFrame(const Region &renderedDeviceRegion, const Region
      m_swapchain->release(m_buffer, releaseFence.takeFileDescriptor());
  
      m_damageJournal.add(damagedDeviceRegion);
@@ -39,8 +39,8 @@ Applies to kwin 6.8.x after kwin-6.8-software-shm-presentation.patch.
      return true;
  }
  
-@@ -169,9 +170,23 @@ bool WaylandEglLayer::earlyScanoutChecks()
- bool WaylandEglLayer::importScanoutBuffer(GraphicsBuffer *buffer, const std::shared_ptr<OutputFrame> &frame)
+@@ -158,9 +159,23 @@ bool WaylandEglLayer::earlyScanoutChecks()
+ bool WaylandEglLayer::importScanoutBuffer(GraphicsBuffer *buffer, FileDescriptor &&syncFd, const std::shared_ptr<OutputFrame> &frame)
  {
      setBuffer(buffer, Region::infinite());
 +    // The host shows the client's picture from now on, so what kwin's own buffers hold
@@ -63,7 +63,7 @@ Applies to kwin 6.8.x after kwin-6.8-software-shm-presentation.patch.
  FormatModifierMap WaylandEglLayer::supportedDrmFormats() const
  {
      return presentableFormats(m_backend->backend());
-@@ -179,6 +194,7 @@ FormatModifierMap WaylandEglLayer::supportedDrmFormats() const
+@@ -168,6 +183,7 @@ FormatModifierMap WaylandEglLayer::supportedDrmFormats() const
  
  void WaylandEglLayer::releaseBuffers()
  {
@@ -76,7 +76,7 @@ Applies to kwin 6.8.x after kwin-6.8-software-shm-presentation.patch.
 @@ -45,6 +45,8 @@ public:
      bool endFrame(const Region &renderedDeviceRegion, const Region &damagedDeviceRegion, OutputFrame *frame) override;
      bool earlyScanoutChecks() override;
-     bool importScanoutBuffer(GraphicsBuffer *buffer, const std::shared_ptr<OutputFrame> &frame) override;
+     bool importScanoutBuffer(GraphicsBuffer *buffer, FileDescriptor &&syncFd, const std::shared_ptr<OutputFrame> &frame) override;
 +    SurfaceItem *presentedDirectScanoutItem() const override;
 +    bool acceptsShmScanout() const override;
      FormatModifierMap supportedDrmFormats() const override;
@@ -100,7 +100,7 @@ Applies to kwin 6.8.x after kwin-6.8-software-shm-presentation.patch.
  #include <sys/stat.h>
  
  namespace KWin
-@@ -460,7 +461,7 @@ static Rect mapItemToOutputDeviceCoordinates(Item *item, RenderView *view, Logic
+@@ -486,7 +487,7 @@ static Rect mapItemToOutputDeviceCoordinates(Item *item, RenderView *view, Logic
  
  static bool prepareDirectScanout(RenderView *view, LogicalOutput *logicalOutput, BackendOutput *backendOutput, const std::shared_ptr<OutputFrame> &frame)
  {
@@ -109,7 +109,7 @@ Applies to kwin 6.8.x after kwin-6.8-software-shm-presentation.patch.
          return false;
      }
      const auto layer = view->layer();
-@@ -474,23 +475,35 @@ static bool prepareDirectScanout(RenderView *view, LogicalOutput *logicalOutput,
+@@ -500,23 +501,35 @@ static bool prepareDirectScanout(RenderView *view, LogicalOutput *logicalOutput,
          return false;
      }
      const auto attrs = buffer->dmabufAttributes();
@@ -159,12 +159,12 @@ Applies to kwin 6.8.x after kwin-6.8-software-shm-presentation.patch.
      const auto bufferType = info && info->floatingPoint ? ColorPipeline::InputType::FloatingPoint : ColorPipeline::InputType::FixedPoint;
  
      layer->setTargetRect(mapItemToOutputDeviceCoordinates(candidate, view, logicalOutput, backendOutput));
-@@ -504,7 +517,7 @@ static bool prepareDirectScanout(RenderView *view, LogicalOutput *logicalOutput,
+@@ -530,7 +543,7 @@ static bool prepareDirectScanout(RenderView *view, LogicalOutput *logicalOutput,
      }
      const bool tearing = frame->presentationMode() == PresentationMode::Async || frame->presentationMode() == PresentationMode::AdaptiveAsync;
      const auto formats = tearing ? layer->supportedAsyncDrmFormats() : layer->supportedDrmFormats();
--    if (!formats.containsFormat(attrs->format, attrs->modifier) || !layer->importScanoutBuffer(candidate->buffer(), frame)) {
-+    if (!formats.containsFormat(format, modifier) || !layer->importScanoutBuffer(candidate->buffer(), frame)) {
+-    if (!formats.containsFormat(attrs->format, attrs->modifier) || !layer->importScanoutBuffer(candidate->buffer(), candidate->syncFd().duplicate(), frame)) {
++    if (!formats.containsFormat(format, modifier) || !layer->importScanoutBuffer(candidate->buffer(), candidate->syncFd().duplicate(), frame)) {
          candidate->setScanoutHint(layer->scanoutDevice(), formats);
          return false;
      }
@@ -184,7 +184,7 @@ Applies to kwin 6.8.x after kwin-6.8-software-shm-presentation.patch.
      if (m_scanoutCandidate && item != m_scanoutCandidate) {
 --- a/src/core/outputlayer.h
 +++ b/src/core/outputlayer.h
-@@ -158,6 +158,13 @@ public:
+@@ -159,6 +159,13 @@ public:
  
      virtual void releaseBuffers() = 0;
  
@@ -200,7 +200,7 @@ Applies to kwin 6.8.x after kwin-6.8-software-shm-presentation.patch.
  
 --- a/src/scene/workspacescene.cpp
 +++ b/src/scene/workspacescene.cpp
-@@ -262,7 +262,14 @@ static Region mapToDevice(SceneView *view, Item *item, const RegionF &itemLocal)
+@@ -262,17 +262,24 @@ static Region mapToDevice(SceneView *view, Item *item, const RegionF &itemLocal)
  
  static bool isCandidate(SurfaceItem *item, const Rect &deviceRect, bool isOpaque, SceneView *view)
  {
@@ -215,8 +215,6 @@ Applies to kwin 6.8.x after kwin-6.8-software-shm-presentation.patch.
 +    if (!item->buffer()->dmabufAttributes() && !shmScanout) {
          return false;
      }
-     // TODO make the compositor handle item opacity as well
-@@ -272,11 +279,11 @@ static bool isCandidate(SurfaceItem *item, const Rect &deviceRect, bool isOpaque
      const bool updatesQuickly = item->frameTimeEstimation().transform([](const auto t) {
          return t < std::chrono::nanoseconds(1'000'000'000) / 20;
      }).value_or(false);
