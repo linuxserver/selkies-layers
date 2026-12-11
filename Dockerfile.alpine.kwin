@@ -15,26 +15,44 @@ RUN \
     build-base \
     xz && \
   echo "**** fetch alpine kwin build recipe ****" && \
+  APORTS_URL="https://raw.githubusercontent.com/alpinelinux/aports/${APORTS_BRANCH}/community/kwin" && \
   mkdir -p /build/src && \
   cd /build/src && \
   curl -fLo APKBUILD \
-    https://raw.githubusercontent.com/alpinelinux/aports/${APORTS_BRANCH}/community/kwin/APKBUILD && \
+    "${APORTS_URL}/APKBUILD" && \
   . ./APKBUILD && \
   echo "**** install build deps ****" && \
   apk add --no-cache \
     ${makedepends} && \
   echo "**** fetch kwin ${pkgver} source ****" && \
-  curl -fLo \
-    kwin-${pkgver}.tar.xz \
-    ${source} && \
-  echo "${sha512sums}" | grep "kwin-${pkgver}.tar.xz" | sha512sum -c && \
+  for src in ${source}; do \
+    case "${src}" in \
+      *::http://*|*::https://*) \
+        curl -fLo "${src%%::*}" "${src#*::}" ;; \
+      http://*|https://*) \
+        curl -fLo "$(basename "${src}")" "${src}" ;; \
+      *) \
+        curl -fLo "${src}" "${APORTS_URL}/${src}" ;; \
+    esac || exit 1; \
+  done && \
+  [ -n "${sha512sums}" ] && \
+  printf '%s\n' "${sha512sums}" | awk 'NF == 2' | sha512sum -c && \
   tar xf kwin-${pkgver}.tar.xz && \
   cd kwin-${pkgver}/ && \
   echo "**** build patched kwin targets ****" && \
+  for src in ${source}; do \
+    fname="${src%%::*}"; \
+    fname="$(basename "${fname}")"; \
+    case "${fname}" in \
+      *.patch) \
+        echo "applying alpine ${fname}" && \
+        patch -p1 < "../${fname}" || exit 1 ;; \
+    esac; \
+  done && \
   for kwin_patch in /build/patches/*.patch; do \
     [ -e "${kwin_patch}" ] || continue; \
     echo "applying $(basename "${kwin_patch}")" && \
-    patch -p1 < "${kwin_patch}"; \
+    patch -p1 < "${kwin_patch}" || exit 1; \
   done && \
   CFLAGS="-O2 -g1" CXXFLAGS="-O2 -g1" \
   cmake -B build -G Ninja \
