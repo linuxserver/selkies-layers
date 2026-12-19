@@ -18,7 +18,7 @@ RUN \
   APORTS_URL="https://raw.githubusercontent.com/alpinelinux/aports/${APORTS_BRANCH}/community/kwin" && \
   mkdir -p /build/src && \
   cd /build/src && \
-  curl -fLo APKBUILD \
+  curl --connect-timeout 20 --retry 5 -fLo APKBUILD \
     "${APORTS_URL}/APKBUILD" && \
   . ./APKBUILD && \
   echo "**** install build deps ****" && \
@@ -28,11 +28,11 @@ RUN \
   for src in ${source}; do \
     case "${src}" in \
       *::http://*|*::https://*) \
-        curl -fLo "${src%%::*}" "${src#*::}" ;; \
+        curl --connect-timeout 20 --retry 5 -fLo "${src%%::*}" "${src#*::}" ;; \
       http://*|https://*) \
-        curl -fLo "$(basename "${src}")" "${src}" ;; \
+        curl --connect-timeout 20 --retry 5 -fLo "$(basename "${src}")" "${src}" ;; \
       *) \
-        curl -fLo "${src}" "${APORTS_URL}/${src}" ;; \
+        curl --connect-timeout 20 --retry 5 -fLo "${src}" "${APORTS_URL}/${src}" ;; \
     esac || exit 1; \
   done && \
   [ -n "${sha512sums}" ] && \

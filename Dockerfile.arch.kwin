@@ -24,21 +24,35 @@ RUN \
   KWIN_TAG=$(pacman -Q kwin | awk '{print $2}') && \
   mkdir -p /build/src && \
   cd /build/src && \
-  curl -fLo PKGBUILD \
-    https://gitlab.archlinux.org/archlinux/packaging/packages/kwin/-/raw/${KWIN_TAG}/PKGBUILD && \
+  PKG_URL="https://gitlab.archlinux.org/archlinux/packaging/packages/kwin/-/raw/${KWIN_TAG}" && \
+  curl --connect-timeout 20 --retry 5 -fLo PKGBUILD \
+    "${PKG_URL}/PKGBUILD" && \
   . ./PKGBUILD && \
   echo "**** fetch kwin ${pkgver} source ****" && \
-  curl -fLo \
-    kwin-${pkgver}.tar.xz \
-    ${source[0]} && \
-  echo "${sha256sums[0]}  kwin-${pkgver}.tar.xz" | sha256sum -c && \
+  for i in "${!source[@]}"; do \
+    src="${source[$i]}"; \
+    fname="${src%%::*}"; \
+    fname="${fname##*/}"; \
+    case "${src}" in \
+      *.sig|*.asc) \
+        continue ;; \
+      *://*) \
+        curl --connect-timeout 20 --retry 5 -fLo "${fname}" "${src#*::}" ;; \
+      *) \
+        curl --connect-timeout 20 --retry 5 -fLo "${fname}" "${PKG_URL}/${src}" ;; \
+    esac || exit 1; \
+    echo "${sha256sums[$i]}  ${fname}" | sha256sum -c || exit 1; \
+  done && \
   tar xf kwin-${pkgver}.tar.xz && \
+  echo "**** apply arch patches ****" && \
+  srcdir="${PWD}" bash -ec \
+    '. ./PKGBUILD; if declare -F prepare; then prepare; fi' && \
   cd kwin-${pkgver}/ && \
   echo "**** build patched kwin targets ****" && \
   for kwin_patch in /build/patches/*.patch; do \
     [ -e "${kwin_patch}" ] || continue; \
     echo "applying $(basename "${kwin_patch}")" && \
-    patch -p1 < "${kwin_patch}"; \
+    patch -p1 < "${kwin_patch}" || exit 1; \
   done && \
   . /etc/makepkg.conf && \
   export CFLAGS CXXFLAGS LDFLAGS && \
